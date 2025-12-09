@@ -9,25 +9,61 @@ namespace
     {
     public:
         using foo_d2d_window::foo_d2d_window;
-        ~Clock() override = default;
+
+        ~Clock() override
+        {
+            if (brush)
+            {
+                brush->Release();
+                brush = nullptr;
+            }
+        }
 
     protected:
+        void OnBefore() override
+        {
+            foo_d2d_window::OnBefore();
+            if (GetRenderTarget())
+            {
+                GetRenderTarget()->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Gold), &brush);
+            }
+        }
+
         void OnPaint() override
         {
             auto* renderTarget = GetRenderTarget();
-            if (renderTarget)
+            if (renderTarget != nullptr)
             {
-                ID2D1SolidColorBrush* brush{nullptr};
-                renderTarget->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Gold), &brush);
+                const auto [width, height] = renderTarget->GetSize();
+                const D2D1_POINT_2F center = {width / 2.0f, height / 2.0f};
+                const auto radius = min(width, height) / 2.0f - 25;
 
                 renderTarget->BeginDraw();
-
                 renderTarget->SetTransform(D2D1::IdentityMatrix());
                 renderTarget->Clear(D2D1::ColorF(D2D1::ColorF::Black));
-                renderTarget->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mouseX, mouseY), 25.0f, 25.0f), brush);
+                for (int i = 0; i < 12; i++) {
+                    float angle = i * 30.0f * 3.14579 / 180.0f - 3.14579 / 2;
+                    float inner = (i % 3 == 0) ? radius - 20 : radius - 12;
+                    D2D1_POINT_2F p1 = { center.x + cos(angle) * inner, center.y + sin(angle) * inner };
+                    D2D1_POINT_2F p2 = { center.x + cos(angle) * radius, center.y + sin(angle) * radius };
+                    brush->SetColor(D2D1::ColorF(0xe94560));
+                    renderTarget->DrawLine(p1, p2, brush, (i % 3 == 0) ? 3.0f : 1.5f);
+                }
+
+                // Minute ticks
+                for (int i = 0; i < 60; i++) {
+                    if (i % 5 != 0) {
+                        float angle = i * 6.0f * 3.14579 / 180.0f - 3.14579 / 2;
+                        D2D1_POINT_2F p1 = { center.x + cos(angle) * (radius - 6), center.y + sin(angle) * (radius - 6) };
+                        D2D1_POINT_2F p2 = { center.x + cos(angle) * radius, center.y + sin(angle) * radius };
+                        brush->SetColor(D2D1::ColorF(0x533483));
+                        renderTarget->DrawLine(p1, p2, brush, 1.0f);
+                    }
+                }
+                renderTarget->DrawEllipse(
+                    D2D1::Ellipse(center, radius, radius),
+                    brush);
                 renderTarget->EndDraw();
-                brush->Release();
-                brush = nullptr;
             }
         }
 
@@ -45,6 +81,7 @@ namespace
     private:
         int mouseX{};
         int mouseY{};
+        ID2D1SolidColorBrush* brush{nullptr};
     };
 }
 
