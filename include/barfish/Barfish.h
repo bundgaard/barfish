@@ -86,10 +86,25 @@ namespace barfish
             UpdateWindow(hwnd);
         }
 
+        void CreateTimer(UINT_PTR timer_id, int elapsed_ms) const
+        {
+            SetTimer(_handle, timer_id, elapsed_ms, nullptr);
+        }
+
+        void RemoveTimer(UINT_PTR timer_id) const
+        {
+            KillTimer(_handle, timer_id);
+        }
+
         virtual LRESULT HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam)
         {
             switch (msg)
             {
+            case WM_TIMER:
+                {
+                    OnTimer(static_cast<UINT_PTR>(wParam));
+                }
+                break;
             case WM_PAINT:
                 {
                     PAINTSTRUCT ps{};
@@ -229,6 +244,10 @@ namespace barfish
         }
 
     protected:
+        virtual void OnTimer(UINT_PTR timer_id)
+        {
+        }
+
         virtual void OnPaint()
         {
         }
@@ -349,7 +368,30 @@ namespace barfish
             }
         }
 
+        void OnPaint() override
+        {
+            if (renderTarget)
+            {
+                renderTarget->BeginDraw();
+                OnRender();
+                if (renderTarget->EndDraw() == D2DERR_RECREATE_TARGET)
+                {
+                    // create d2d render
+                    CreateDeviceResources();
+                    Invalidate();
+                }
+            }
+        }
+
+        virtual void OnRender() = 0;
+
         void OnBefore() override
+        {
+            CreateDeviceResources();
+        }
+
+    private:
+        void CreateDeviceResources()
         {
             if (d2dFactory)
             {
@@ -367,7 +409,6 @@ namespace barfish
             }
         }
 
-    private:
         ID2D1Factory* d2dFactory{nullptr};
         ID2D1HwndRenderTarget* renderTarget{nullptr};
     };

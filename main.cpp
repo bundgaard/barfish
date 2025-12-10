@@ -2,9 +2,10 @@
 #include <barfish/Barfish.h>
 #include <iostream>
 #include <ostream>
-
+#include <numbers>
 namespace
 {
+
     class Clock : public barfish::foo_d2d_window
     {
     public:
@@ -29,7 +30,7 @@ namespace
             }
         }
 
-        void OnPaint() override
+        void OnRender() override
         {
             auto* renderTarget = GetRenderTarget();
             if (renderTarget != nullptr)
@@ -37,12 +38,16 @@ namespace
                 const auto [width, height] = renderTarget->GetSize();
                 const D2D1_POINT_2F center = {width / 2.0f, height / 2.0f};
                 const auto radius = min(width, height) / 2.0f - 25;
+                const auto pi = std::numbers::pi_v<float>;
 
-                renderTarget->BeginDraw();
                 renderTarget->SetTransform(D2D1::IdentityMatrix());
                 renderTarget->Clear(D2D1::ColorF(D2D1::ColorF::Black));
+
+                // Center Dial pin
+                renderTarget->FillEllipse(D2D1::Ellipse(center, 5, 5), brush);
+
                 for (int i = 0; i < 12; i++) {
-                    float angle = i * 30.0f * 3.14579 / 180.0f - 3.14579 / 2;
+                    const float angle = i * 30.0f * pi / 180.0f - pi / 2;
                     float inner = (i % 3 == 0) ? radius - 20 : radius - 12;
                     D2D1_POINT_2F p1 = { center.x + cos(angle) * inner, center.y + sin(angle) * inner };
                     D2D1_POINT_2F p2 = { center.x + cos(angle) * radius, center.y + sin(angle) * radius };
@@ -53,7 +58,7 @@ namespace
                 // Minute ticks
                 for (int i = 0; i < 60; i++) {
                     if (i % 5 != 0) {
-                        float angle = i * 6.0f * 3.14579 / 180.0f - 3.14579 / 2;
+                        const float angle = i * 6.0f * pi / 180.0f - pi / 2;
                         D2D1_POINT_2F p1 = { center.x + cos(angle) * (radius - 6), center.y + sin(angle) * (radius - 6) };
                         D2D1_POINT_2F p2 = { center.x + cos(angle) * radius, center.y + sin(angle) * radius };
                         brush->SetColor(D2D1::ColorF(0x533483));
@@ -63,7 +68,7 @@ namespace
                 renderTarget->DrawEllipse(
                     D2D1::Ellipse(center, radius, radius),
                     brush);
-                renderTarget->EndDraw();
+
             }
         }
 
