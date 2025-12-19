@@ -9,22 +9,25 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace barfish
 {
     constexpr wchar_t CLASS_NAME[] = L"foo_window";
 
+    enum class MouseButton
+    {
+        None,
+        Left,
+        Middle,
+        Right
+    };
+
     class foo_window
     {
     public:
-        enum class MouseButton
-        {
-            Left,
-            Middle,
-            Right
-        };
-
         foo_window()
         {
             WNDCLASSEX wc{};
@@ -363,8 +366,16 @@ namespace barfish
         {
             if (renderTarget)
             {
-                renderTarget->Resize(D2D1::SizeU(width, height));
-                Invalidate();
+                RECT clientRect{};
+                if (GetClientRect(GetHandle(), &clientRect))
+                {
+                    if (const auto hr = renderTarget->Resize(D2D1::SizeU(clientRect.right - clientRect.left,
+                                                                         clientRect.bottom - clientRect.top));
+                        SUCCEEDED(hr))
+                    {
+                        Invalidate();
+                    }
+                }
             }
         }
 
@@ -411,5 +422,134 @@ namespace barfish
 
         ID2D1Factory* d2dFactory{nullptr};
         ID2D1HwndRenderTarget* renderTarget{nullptr};
+    };
+
+    class Control
+    {
+    public:
+        explicit Control(const D2D1_RECT_F& bounds) : _bounds(bounds)
+        {
+        }
+
+        virtual ~Control() = default;
+
+        [[nodiscard]] virtual bool HitTest(float x, float y) const
+        {
+            return x >= _bounds.left && x <= _bounds.left + _bounds.right &&
+                y >= _bounds.top && y <= _bounds.top + _bounds.bottom;
+        }
+
+        virtual void OnMouseEnter() { _hovered = true; }
+        virtual void OnMouseLeave() { _hovered = false; }
+
+        virtual void OnMouseDown(float x, float y, MouseButton button)
+        {
+            _pressed = true;
+            _button = button;
+        }
+
+        virtual void OnMouseUp(float x, float y, MouseButton button)
+        {
+            _pressed = false;
+            _button = button;
+        }
+
+        virtual void OnMouseMove(float x, float y)
+        {
+            _mouseX = x;
+            _mouseY = y;
+        }
+
+        void SetBounds(D2D1_RECT_F bounds) { _bounds = bounds; }
+        [[nodiscard]] D2D1_RECT_F GetBounds() const { return _bounds; }
+
+        void SetEnabled(bool value)
+        {
+            if (!_enabled != value)
+            {
+                _enabled = value;
+            }
+        }
+
+        [[nodiscard]] bool IsHovered() const { return _hovered; }
+        [[nodiscard]] bool IsPressed() const { return _pressed; }
+        [[nodiscard]] bool IsEnabled() const { return _enabled; }
+
+    private:
+        D2D1_RECT_F _bounds{};
+        float _mouseX{};
+        float _mouseY{};
+        bool _pressed{};
+        MouseButton _button{MouseButton::None};
+        bool _hovered{};
+        bool _enabled{};
+    };
+
+    class Label : public Control
+    {
+    };
+
+    class Button : public Control
+    {
+    };
+
+    class ControlHost : public foo_d2d_window
+    {
+        using foo_d2d_window::foo_d2d_window;
+
+        ~ControlHost() override
+        {
+            if (_dwriteFactory)
+            {
+                _dwriteFactory->Release();
+                _dwriteFactory = nullptr;
+            }
+        }
+
+        template <typename T, typename... Args>
+        T* AddControl(Args&&... args)
+        {
+            auto ctrl = std::make_unique<T>(std::forward<Args>(args)...);
+            T* ptr = ctrl.get();
+
+            if constexpr (std::is_same_v<T, Label> || std::is_same_v<T, Button>)
+            {
+                EnsureDWrite();
+                ptr->SetDWriteFactory(_dwriteFactory);
+            }
+            _controls.push_back(std::move(ctrl));
+            return ptr;
+        }
+
+        void RemoveControl(Control* ctrl)
+        {
+            _controls.erase(std::remove_if(_controls.begin(), _controls.end(),
+                                           [ctrl](const auto& c) { return c.get() == ctrl; }),
+                            _controls.end());
+        }
+
+    protected:
+        void EnsureDWrite()
+        {
+            if (!_dwriteFactory)
+            {
+                DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                    reinterpret_cast<IUnknown**>(&_dwriteFactory));
+            }
+        }
+
+        void OnBefore() override
+        {
+            foo_d2d_window::OnBefore();
+            EnsureDWrite();
+        }
+
+        void OnRender() override
+        {
+        }
+
+    private:
+        IDWriteFactory* _dwriteFactory{nullptr};
+        std::vector<std::unique_ptr<Control>> _controls{};
     };
 }
